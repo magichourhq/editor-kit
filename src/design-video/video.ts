@@ -88,8 +88,21 @@ export class VideoService {
   }
   private readonly formatMessage: MessageFormatter;
   private client() {
+    const source = new Map([
+      ["Canva", "canva"],
+      ["Adobe Express", "adobe-express"],
+      ["Framer", "framer"],
+    ]).get(this.settings.platform) ?? "editor-kit";
     return new MagicHourClient({
       ...this.settings,
+      fetch: (input, init) => {
+        const headers = new Headers(init?.headers);
+        if (String(input).startsWith("https://api.magichour.ai/v1/") && headers.has("Authorization")) {
+          headers.set("X-MagicHour-Source", source);
+          init = { ...init, headers };
+        }
+        return (this.settings.fetch ?? fetch)(input, init);
+      },
       onProjectCreated: ({ id }) => this.settings.store.save(id),
     });
   }
