@@ -21,8 +21,8 @@ export const messages = {
     description: STATUS,
   },
   invalidPrompt: {
-    id: "gnSIsq",
-    defaultMessage: "Describe the motion in 1–2,000 characters.",
+    id: "42Qs0m",
+    defaultMessage: "Describe the motion in 1–10,000 characters.",
     description: STATUS,
   },
   invalidDuration: {

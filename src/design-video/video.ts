@@ -98,7 +98,7 @@ export class VideoService {
     source?: SourceImage,
     abort?: AbortSignal
   ): Promise<VideoResult> {
-    if (!options.prompt.trim() || options.prompt.length > 2000)
+    if (!options.prompt.trim() || options.prompt.length > 10000)
       throw new Error(
         this.formatMessage(messages.invalidPrompt)
       );
