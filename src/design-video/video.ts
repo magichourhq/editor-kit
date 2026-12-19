@@ -184,6 +184,7 @@ export class VideoPanel {
   };
   private abort?: AbortController;
   private disposed = false;
+  private recoveryLoaded = false;
   private readonly listeners = new Set<() => void>();
   constructor(
     readonly host: EditorHost,
@@ -206,6 +207,7 @@ export class VideoPanel {
     for (const callback of this.listeners) callback();
   }
   async init() {
+    this.recoveryLoaded = false;
     try {
       const id = await this.host.store.load();
       if (id)
@@ -213,6 +215,7 @@ export class VideoPanel {
           savedId: projectId(id, this.formatMessage),
           message: this.formatMessage(messages.savedAvailable),
         });
+      this.recoveryLoaded = true;
     } catch {
       this.update({
         error: true,
@@ -330,8 +333,8 @@ export class VideoPanel {
   async resume(key: string, id: string) {
     await this.run(async () => {
       projectId(id, this.formatMessage);
-      // A typed ID can pass the format check and still belong to the wrong project.
-      const saveFirst = this.state.ready && !this.state.savedId;
+      // Only save before retrieval when we know the recovery slot is empty.
+      const saveFirst = this.recoveryLoaded && !this.state.savedId;
       let saved = saveFirst && (await this.saveResumeId(id));
       this.update({
         savedId: this.state.savedId || id,
