@@ -184,7 +184,6 @@ export class VideoPanel {
   };
   private abort?: AbortController;
   private disposed = false;
-  private recoveryLoaded = false;
   private readonly listeners = new Set<() => void>();
   constructor(
     readonly host: EditorHost,
@@ -207,7 +206,6 @@ export class VideoPanel {
     for (const callback of this.listeners) callback();
   }
   async init() {
-    this.recoveryLoaded = false;
     try {
       const id = await this.host.store.load();
       if (id)
@@ -215,7 +213,6 @@ export class VideoPanel {
           savedId: projectId(id, this.formatMessage),
           message: this.formatMessage(messages.savedAvailable),
         });
-      this.recoveryLoaded = true;
     } catch {
       this.update({
         error: true,
@@ -322,27 +319,21 @@ export class VideoPanel {
       });
     });
   }
-  private async saveResumeId(id: string) {
-    try {
-      await this.host.store.save(id);
-      return true;
-    } catch {
-      return false;
-    }
-  }
   async resume(key: string, id: string) {
     await this.run(async () => {
       projectId(id, this.formatMessage);
-      // Only save before retrieval when we know the recovery slot is empty.
-      const saveFirst = this.recoveryLoaded && !this.state.savedId;
-      let saved = saveFirst && (await this.saveResumeId(id));
       this.update({
-        savedId: this.state.savedId || id,
         message: this.formatMessage(messages.resuming),
         result: undefined,
       });
+      // A manual lookup must not replace a saved project until the video is usable.
       const result = await this.service(key).retrieve(id, this.abort!.signal);
-      if (!saveFirst) saved = await this.saveResumeId(id);
+      let saved = true;
+      try {
+        await this.host.store.save(id);
+      } catch {
+        saved = false;
+      }
       this.update({
         savedId: id,
         result,
