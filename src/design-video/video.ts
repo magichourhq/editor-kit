@@ -232,7 +232,7 @@ export class VideoPanel {
       const id = error instanceof MagicHourError ? error.projectId : undefined;
       this.update({
         error: true,
-        ...(id ? { savedId: id } : {}),
+        ...(id && !this.state.savedId ? { savedId: id } : {}),
         message:
           error instanceof MagicHourError
             ? error.message
@@ -319,22 +319,29 @@ export class VideoPanel {
       });
     });
   }
+  private async saveResumeId(id: string) {
+    try {
+      await this.host.store.save(id);
+      return true;
+    } catch {
+      return false;
+    }
+  }
   async resume(key: string, id: string) {
     await this.run(async () => {
       projectId(id, this.formatMessage);
-      let saved = true;
-      try {
-        await this.host.store.save(id);
-      } catch {
-        saved = false;
-      }
+      // A typed ID can pass the format check and still belong to the wrong project.
+      const saveFirst = this.state.ready && !this.state.savedId;
+      let saved = saveFirst && (await this.saveResumeId(id));
       this.update({
-        savedId: id,
+        savedId: this.state.savedId || id,
         message: this.formatMessage(messages.resuming),
         result: undefined,
       });
       const result = await this.service(key).retrieve(id, this.abort!.signal);
+      if (!saveFirst) saved = await this.saveResumeId(id);
       this.update({
+        savedId: id,
         result,
         message: saved
           ? this.formatMessage(
