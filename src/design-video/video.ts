@@ -232,7 +232,7 @@ export class VideoPanel {
       const id = error instanceof MagicHourError ? error.projectId : undefined;
       this.update({
         error: true,
-        ...(id ? { savedId: id } : {}),
+        ...(id && !this.state.savedId ? { savedId: id } : {}),
         message:
           error instanceof MagicHourError
             ? error.message
@@ -322,6 +322,12 @@ export class VideoPanel {
   async resume(key: string, id: string) {
     await this.run(async () => {
       projectId(id, this.formatMessage);
+      this.update({
+        message: this.formatMessage(messages.resuming),
+        result: undefined,
+      });
+      // A manual lookup must not replace a saved project until the video is usable.
+      const result = await this.service(key).retrieve(id, this.abort!.signal);
       let saved = true;
       try {
         await this.host.store.save(id);
@@ -330,11 +336,6 @@ export class VideoPanel {
       }
       this.update({
         savedId: id,
-        message: this.formatMessage(messages.resuming),
-        result: undefined,
-      });
-      const result = await this.service(key).retrieve(id, this.abort!.signal);
-      this.update({
         result,
         message: saved
           ? this.formatMessage(
