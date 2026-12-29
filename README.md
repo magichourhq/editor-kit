@@ -15,44 +15,63 @@ The accepted project ID is saved before the app waits, so a generation that was 
 
 ## Usage
 
-Everything for the video feature lives under the `DesignVideo` namespace, including its types.
-
-An app describes its editor with a `DesignVideo.EditorHost`:
+In a browser app, open one panel per design. Save this as `host.ts`. Pass a storage key unique to the current user and design, and an object with an `insertVideo` callback that adds the finished MP4 to the design. Only the project ID goes into `localStorage`.
 
 ```ts
 import { DesignVideo } from "@magichourhq/editor-kit";
 
-const host: DesignVideo.EditorHost = {
-  name: "Framer", // Used in the project name, "Magic Hour for Framer"
-  selectionLabel: "Use selected image",
-  // Optional. Returns the image selected in the editor.
-  captureImage: async () => ({ blob, label: "Selected image" }),
-  // Optional. Throws if the editor can't accept a video, before anything is paid for.
-  prepareGeneration: async () => {},
-  // Keeps the accepted project ID, for example in the editor's plugin data.
-  store: {
-    load: async () => localStorage.getItem("project"),
-    save: async (id) => (id ? localStorage.setItem("project", id) : localStorage.removeItem("project")),
-  },
-  // Adds the finished MP4 to the design. Throw a DesignVideo.EditorInsertionError to show a code.
-  insertVideo: async ({ blob, url, id, credits, expiresAt }) => {},
-};
+export async function openVideoPanel(
+  storageKey: string,
+  editor: Pick<DesignVideo.EditorHost, "insertVideo" | "captureImage" | "prepareGeneration">,
+) {
+  const panel = new DesignVideo.VideoPanel({
+    ...editor,
+    name: "Framer", // Used in the project name, "Magic Hour for Framer"
+    selectionLabel: "Use selected image",
+    store: {
+      load: async () => localStorage.getItem(storageKey),
+      save: async (id) => {
+        if (id) localStorage.setItem(storageKey, id);
+        else localStorage.removeItem(storageKey);
+      },
+    },
+  });
+
+  await panel.init();
+  const state = panel.snapshot();
+  if (state.error) throw new Error(state.message);
+  return panel;
+}
 ```
+
+The callback receives `blob`, `url`, `id`, `credits` and `expiresAt`. Throw a `DesignVideo.EditorInsertionError` to show a code if insertion fails. Optionally supply `captureImage` to return the selected image as a blob and label, or `prepareGeneration` to reject an unsupported design before a paid request.
 
 ## Building a UI
 
-`DesignVideo.VideoPanel` holds the state without any UI framework or CSS. Your app builds its own UI on it, for example with React's `useSyncExternalStore`:
+Save this as `actions.ts`. Await `openVideoPanel` before enabling the button. Call `addVideo` only when the user clicks. If `savedId` is set, label the button **Resume and insert**. This retrieves the saved project without a new charge and ignores the prompt. Otherwise, **Generate and insert** starts a paid generation.
 
 ```ts
-const panel = new DesignVideo.VideoPanel(host);
-void panel.init(); // Loads a saved project ID from host.store
-const state = useSyncExternalStore(panel.subscribe, panel.snapshot);
+import type { DesignVideo } from "@magichourhq/editor-kit";
 
-await panel.generate(apiKey, { prompt, duration: 5, resolution: "720p", aspectRatio: "16:9" });
-await panel.insert(apiKey);
+export async function addVideo(panel: DesignVideo.VideoPanel, apiKey: string, prompt: string) {
+  const current = panel.snapshot();
+  if (current.busy) return current;
+
+  if (current.savedId) {
+    await panel.resume(apiKey, current.savedId);
+  } else {
+    await panel.generate(apiKey, { prompt, duration: 5, resolution: "720p", aspectRatio: "16:9" });
+  }
+
+  const state = panel.snapshot();
+  if (!state.error && state.result) await panel.insert(apiKey);
+  return panel.snapshot();
+}
 ```
 
-The state has `ready`, `busy`, `message`, `error`, `savedId`, `source` and `result`. Other methods are `capture()`, `selectFile(file)`, `removeImage()`, `resume(apiKey, projectId)`, `stop()`, `reset()` and `dispose()`. `DesignVideo` also has `VideoService`, `validateImage`, `projectId`, `videoMetadata` and `videoPoster`.
+Show the returned `message`, including any error. In React, call `useSyncExternalStore` inside a component with `panel.subscribe` and `panel.snapshot` to track progress. Wait for the user to choose a new generation before calling `reset()` to clear the saved ID.
+
+The state has `ready`, `busy`, `message`, `error`, `savedId`, `source` and `result`. Other methods are `capture()`, `selectFile(file)`, `removeImage()`, `stop()` and `dispose()`. `DesignVideo` also has `VideoService`, `validateImage`, `projectId`, `videoMetadata` and `videoPoster`.
 
 ## Translations
 
